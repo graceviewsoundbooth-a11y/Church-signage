@@ -15,6 +15,29 @@ The shared copy is the private GitHub repo **graceviewsoundbooth-a11y/church-sig
 - If a pull conflicts, stop and ask. Don't force-push and don't rewrite history.
 - A change is only finished when it's committed, pushed, and deployed where it needs to go (see "How changes reach the TVs"). Say which of those are done.
 
+## Setting up a computer the first time
+
+If this file was copied onto a computer that doesn't have the repo yet, which is likely the church computer, do these in order and report each result:
+
+1. **Get the code** into `C:\Graceview\church-signage`. On Barrett's laptop it's `C:\Users\bearp\church-signage`.
+   ```powershell
+   cd C:\Graceview
+   git clone https://github.com/graceviewsoundbooth-a11y/Church-signage.git church-signage
+   ```
+   Then work from that folder, and this file is there too. The church computer already signs in to GitHub as graceviewsoundbooth-a11y for 1.0. If a sign-in window appears, Barrett has to complete it.
+2. **The signing key:**
+   - Copy `church-signage-release.jks` and `signing.properties` into `%LOCALAPPDATA%\church-signage-keys` (create the folder).
+   - They're in the soundbooth Google Drive: My Drive › **Church Signage Keys - PRIVATE**. On Barrett's laptop that Drive is `H:\`.
+   - Copy them; don't move them. The Drive folder is the backup.
+   - Never commit them, print the password, or put them anywhere shared.
+3. **Tools:**
+   - Run `node --version`. The dashboard tests need Node.js, which is free (`winget install OpenJS.NodeJS.LTS`). Ask before installing anything.
+   - Java 17, the Android SDK and Gradle are already in `C:\GraceviewTools` from the 1.0 setup. `build.ps1` uses them automatically on the church computer.
+4. **Check it works:**
+   - `node graceview-tv-lab/tests/run-tests.js` should say all suites passed.
+   - `tv-app\build.ps1 -Release -Test` should end with "Built: ...\dist\church-signage.apk".
+   - Then check the build's signature with apksigner from the SDK's build-tools: `apksigner verify --print-certs dist\church-signage.apk`. The SHA-256 should start with `743364aa`.
+
 ## What's here
 
 | Path | What it is |
