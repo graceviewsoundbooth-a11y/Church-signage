@@ -817,7 +817,7 @@ function statusChip(s){return '<span class="chip '+(s==='Active'?'ok':s==='Invit
 function vPeople(){
   var h='<section class="panel"><div class="row" style="justify-content:space-between"><h2>People</h2><button class="btn pri" data-act="newUser">Invite someone</button></div>';
   if(newLink){
-    h+='<div class="linkbox"><b>Send this link to '+esc(newLink.email)+'</b><p class="small muted" style="margin:0">It works once and expires in 7 days. Share it however you like: text, email or chat.</p>'+
+    h+='<div class="linkbox">'+(newLink.emailed?'<b>Emailed to '+esc(newLink.email)+'</b><p class="small muted" style="margin:0">They’ll get the link and the steps. Here’s the same link, in case it lands in spam. It works once and expires in 7 days.</p>':'<b>Send this link to '+esc(newLink.email)+'</b>'+(newLink.emailError?'<p class="small" style="margin:0;color:var(--bad,#c62828)">'+esc(newLink.emailError)+'</p>':'')+'<p class="small muted" style="margin:0">It works once and expires in 7 days. Share it however you like: text, email or chat.</p>')+
       '<div class="row"><input type="text" id="inviteLink" readonly value="'+esc(newLink.link)+'" style="flex:1;min-width:0"><button class="btn sm" data-act="copyLink">Copy</button><button class="btn sm" data-act="closeLink">Done</button></div></div>';
   }
   if(userEdit)h+=userForm();
@@ -829,7 +829,7 @@ function vPeople(){
     return '<tr class="'+(u.status==='Off'?'off':'')+'"><td><b>'+esc(u.name||'(no name yet)')+'</b><br><span class="muted small">'+esc(u.email)+'</span></td><td>'+esc(u.role)+'</td><td>'+scope+'</td><td>'+statusChip(u.status)+'</td>'+
       '<td class="muted small">'+esc(u.lastSignIn||'Never')+'</td><td><div class="row" style="flex-wrap:nowrap">'+
       '<button class="btn sm" data-act="editUser" data-i="'+i+'">Edit</button>'+
-      '<button class="btn sm" data-act="reinvite" data-e="'+esc(u.email)+'" title="Also resets a forgotten password">New link</button>'+
+      '<button class="btn sm" data-act="reinvite" data-e="'+esc(u.email)+'" title="Emails them a new link. Also resets a forgotten password.">New link</button>'+
       '<button class="btn sm" data-act="toggleUser" data-e="'+esc(u.email)+'" data-on="'+(u.status==='Off'?1:'')+'">'+(u.status==='Off'?'Turn on':'Turn off')+'</button>'+
       (del?'<button class="btn sm danger" data-act="delUserGo" data-e="'+esc(u.email)+'">Confirm remove</button>':'<button class="btn sm danger" data-act="delUserAsk" data-e="'+esc(u.email)+'">Remove</button>')+
       '</div></td></tr>';
@@ -851,7 +851,8 @@ function userForm(){
     '<p class="small muted" style="margin:0">'+esc((ROLE_HELP.filter(function(r){return r[0]===u.role;})[0]||['',''])[1])+'</p>'+
     (u.role==='Limited'?'<div><div class="small" style="font-weight:600;margin-bottom:6px">Themes they can edit (and their slides)</div>'+checks('ueThemes',S.allThemes,u.themes||[])+'</div>'+
       '<div><div class="small" style="font-weight:600;margin-bottom:6px">TVs they can see (optional)</div>'+checks('ueDevices',S.allDevices.map(function(d){return d.name;}),u.devices||[])+'</div>':'')+
-    '<div class="row"><button class="btn pri" data-act="saveUserGo">'+(isNew?'Create invite link':'Save')+'</button><button class="btn" data-act="cancelUser">Cancel</button></div></div>';
+    (isNew?'<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ueSend"'+(u.send===false?'':' checked')+' style="width:auto">Email the invite to them</label>':'')+
+    '<div class="row"><button class="btn pri" data-act="saveUserGo">'+(isNew?'Send invite':'Save')+'</button><button class="btn" data-act="cancelUser">Cancel</button></div></div>';
 }
 function checked(name){return Array.prototype.slice.call(document.querySelectorAll('input[data-chk="'+name+'"]:checked')).map(function(x){return x.value;});}
 
@@ -1070,7 +1071,7 @@ var COMMON_TZ=['America/New_York','America/Chicago','America/Denver','America/Ph
   'America/Puerto_Rico','America/Toronto','America/Vancouver','Europe/London','Australia/Sydney'];
 function chLoad(){var c=S.churchSettings||{};return {name:c.name||'',website:c.website||'',timeZone:c.timeZone||'America/Chicago',place:c.place||'',
   lat:c.lat==null?'':c.lat,lon:c.lon==null?'':c.lon,unit:c.unit||'F',messageLine:c.messageLineSet||'',noEvents:c.noEventsSet||'',dashboardAddress:c.dashboardAddress||'',
-  wifiName:c.wifiName||'',wifiPass:c.wifiPass||'',liveYouTube:c.liveYouTube||'',liveLocal:c.liveLocal||'',livePlays:c.livePlays||'YouTube',videoKey:c.videoKey||''};}
+  wifiName:c.wifiName||'',wifiPass:c.wifiPass||'',liveYouTube:c.liveYouTube||'',liveLocal:c.liveLocal||'',livePlays:c.livePlays||'YouTube',videoKey:c.videoKey||'',helpEmail:c.helpEmail||'',guidePdf:c.guidePdf||''};}
 function chSite(){return String(chForm.website||'').trim().replace(/^https?:\/\//i,'').replace(/\/+$/,'');}
 function chMsgDefault(){var s=chSite();return s?'Watch '+s+' and your email for updates.':'';}
 function chEvDefault(){var s=chSite();return s?'See all events at '+s:'Nothing on the calendar this week.';}
@@ -1129,6 +1130,12 @@ function vChurch(){
     '<label class="f">Local stream (optional)<input type="text" data-cf="liveLocal" value="'+esc(f.liveLocal)+'" placeholder="rtsp://192.168.0.50:554/live" spellcheck="false"></label>'+
     '<label class="f">Live mode plays<select data-cf="livePlays"><option'+(f.livePlays!=='Local stream'?' selected':'')+'>YouTube</option><option'+(f.livePlays==='Local stream'?' selected':'')+'>Local stream</option></select></label></div>'+
     '<p class="muted small" style="margin:6px 0 0">YouTube opens in the YouTube app and runs 20 to 30 seconds behind. A local stream (RTSP or SRT from an encoder or vMix on the church network) plays inside the app with less delay; when it isn’t answering, Watch Live falls back to YouTube. Browser screens and previews can’t play either.</p></section>';
+
+  h+='<section class="panel"><h3>Invite emails</h3>'+
+    '<p class="muted small" style="margin:0 0 8px">Invites can be emailed to people from this app’s Google account'+(S.owner&&S.owner.email?' ('+esc(S.owner.email)+')':'')+'. The email has their link and the three steps, plus the guide below if you add one.</p>'+
+    '<div class="fgrid"><label class="f">Help email for questions<input type="text" data-cf="helpEmail" value="'+esc(f.helpEmail)+'" placeholder="'+esc((S.owner&&S.owner.email)||'help@yourchurch.org')+'" inputmode="email" spellcheck="false"></label>'+
+    '<label class="f">Welcome guide (Drive link to a PDF, optional)<input type="text" data-cf="guidePdf" value="'+esc(f.guidePdf)+'" placeholder="https://drive.google.com/file/d/…" spellcheck="false"></label></div>'+
+    '<p class="muted small" style="margin:6px 0 0">The guide is attached to new invites. Blank help email uses the Owner’s.</p></section>';
 
   var builtIn=!!(S.churchSettings||{}).videoKeyBuiltIn;
   h+='<section class="panel"><h3>Videos in full-size previews</h3>'+
@@ -1280,11 +1287,12 @@ var ACT={
   editUser:function(b){var u=S.users[+b.dataset.i];userEdit={existing:true,email:u.email,name:u.name,role:u.role,themes:u.themes.slice(),devices:u.devices.slice()};newLink=null;render();},
   cancelUser:function(){userEdit=null;render();},
   saveUserGo:function(){
-    var u={email:val('ueEmail'),name:val('ueName'),role:val('ueRole'),themes:checked('ueThemes'),devices:checked('ueDevices')};
+    var se=document.getElementById('ueSend');
+    var u={email:val('ueEmail'),name:val('ueName'),role:val('ueRole'),themes:checked('ueThemes'),devices:checked('ueDevices'),sendEmail:!!(se&&se.checked)};
     var wasNew=!userEdit.existing;
-    call('saveUser',[u],wasNew?'':'Saved',function(res){userEdit=null;if(res&&res.link){newLink={email:u.email,link:res.link};toast('Invite link ready');}});
+    call('saveUser',[u],wasNew?'':'Saved',function(res){userEdit=null;if(res&&res.link){newLink={email:u.email,link:res.link,emailed:res.emailed,emailError:res.emailError};toast(res.emailed?'Invite emailed to '+u.email:'Invite link ready',!!res.emailError);}});
   },
-  reinvite:function(b){var e=b.dataset.e;call('reinviteUser',[e],'',function(res){newLink={email:e,link:res.link};toast('New link ready. Older links for '+e+' no longer work.');});},
+  reinvite:function(b){var e=b.dataset.e;call('reinviteUser',[e,true],'',function(res){newLink={email:e,link:res.link,emailed:res.emailed,emailError:res.emailError};toast((res.emailed?'New link emailed to '+e:'New link ready')+'. Older links no longer work.',!!res.emailError);});},
   toggleUser:function(b){call('setUserActive',[b.dataset.e,!!b.dataset.on],b.dataset.on?'Turned on':'Turned off. They\'re signed out.');},
   delUserAsk:function(b){pendingDelete='user:'+b.dataset.e;render();},
   delUserGo:function(b){call('removeUser',[b.dataset.e],'Removed',function(){pendingDelete=null;});},

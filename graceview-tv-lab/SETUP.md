@@ -44,7 +44,9 @@ A new church starts from a **blank Google Sheet** in the Google account that wil
 
 Open the Web app URL while signed in to the Google account that deployed it. A setup page asks for the church name, your name and a **backup password**, and makes you the **Owner**. With access set to "Anyone", Google may not identify you, so sign in with your email and that password.
 
-On **Settings → People**, choose **Invite someone**, pick a role and send the one-time link (it expires in 7 days). They pick their own password.
+On **Settings → People**, choose **Invite someone**, type their email and name, pick a role and choose **Send invite**. With **Email the invite to them** ticked (the default), the app emails them from its Google account: their one-time link (it expires in 7 days), the three steps to get started, and the welcome guide PDF if one is set. The link also shows on the page, to send by hand if the email lands in spam. They pick their own password. **New link** emails a fresh link the same way (a password reset for someone already signed up).
+
+On **Settings → Church → Invite emails**: the **help email** the invite tells people to write to (blank uses the Owner's), and the **welcome guide**, a Drive link to a PDF the app's account can open (export it from the guide's design). Sending uses Google's free mail allowance, about 100 emails a day for a personal Google account. The first deploy with invite emails needs **authorize** run once more to approve sending email.
 
 | Role | Can do |
 |---|---|

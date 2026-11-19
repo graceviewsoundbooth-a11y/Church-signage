@@ -30,6 +30,7 @@ const ROLES = ['Admin', 'Staff', 'Limited']; // roles the Owner/Admins can give 
 function authorize() {
   if (ScriptApp.requireAllScopes) ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   DriveApp.getRootFolder().getName();
+  MailApp.getRemainingDailyQuota(); // invite emails
   const made = setupSheet();
   console.log('All permissions are approved.' + (made.length ? ' Added the Sheet tabs: ' + made.join(', ') + '.' : ''));
 }
@@ -1216,6 +1217,8 @@ function church_() {
     livePlays: livePlays_(st),
     videoKey: String(st['Google API Key'] || '').trim(),
     videoKeyBuiltIn: !!BUILTIN_VIDEO_KEY,
+    helpEmail: String(st['Help Email'] || '').trim(),
+    guidePdf: String(st['Guide PDF'] || '').trim(),
   };
 }
 
@@ -1293,6 +1296,15 @@ function saveChurchSettings(o, token) {
   if (yt && !YOUTUBE_RE.test(yt)) throw new Error('The YouTube address should be the channel\'s live link, like https://www.youtube.com/@yourchurch/live');
   if (local && !STREAM_RE.test(local)) throw new Error('The local stream address should start with rtsp://, srt:// or https://');
   if (o.livePlays === 'Local stream' && !local) throw new Error('Add the local stream address, or set Live mode to play YouTube.');
+  const help = normEmail_(o.helpEmail);
+  if (help && !validEmail_(help)) throw new Error('The help email doesn\'t look like an email address.');
+  const guide = String(o.guidePdf || '').trim();
+  if (guide) {
+    const gid = driveFileId_(guide);
+    let ok = false;
+    try { ok = !!gid && DriveApp.getFileById(gid).getMimeType() === 'application/pdf'; } catch (err) { ok = false; }
+    if (!ok) throw new Error('The welcome guide has to be a PDF in Google Drive that this account can open. Paste its Drive link.');
+  }
   const vkey = String(o.videoKey || '').trim();
   if (vkey && !VIDEO_KEY_RE.test(vkey)) throw new Error('That doesn\'t look like a Google API key. It starts with AIza and is 39 characters long.');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -1315,6 +1327,8 @@ function saveChurchSettings(o, token) {
     setSetting_('Live Local Stream', local);
     setSetting_('Live Plays', o.livePlays === 'Local stream' ? 'Local stream' : 'YouTube');
     setSetting_('Google API Key', vkey);
+    setSetting_('Help Email', help);
+    setSetting_('Guide PDF', guide);
     tzCache_ = null;
   } finally { lock.releaseLock(); }
   log_(me, 'Church settings', name);
@@ -1494,6 +1508,85 @@ function makeInvite_(email) {
   return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'invite=' + token;
 }
 
+/* ---------- Invite emails ----------
+ * An invite (or a new link) can be emailed straight to the person from the Google account that runs the app
+ * (MailApp: free, about 100 emails a day on a personal Google account). The email explains the three steps,
+ * carries their link, and attaches the welcome guide PDF when the Church page names one. Replies go to the
+ * Church page's help email (else the Owner's). The link is always returned too, so it can be sent by hand.
+ */
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+}
+function helpEmail_() {
+  const h = normEmail_(settings_()['Help Email']);
+  return validEmail_(h) ? h : normEmail_(settings_()['Owner Email']);
+}
+/** The welcome guide PDF to attach, or null (none set, or it can't be read). */
+function guideBlob_() {
+  const id = driveFileId_(settings_()['Guide PDF']);
+  if (!id) return null;
+  try {
+    const f = DriveApp.getFileById(id);
+    return f.getMimeType() === 'application/pdf' ? f.getBlob() : null;
+  } catch (err) { return null; }
+}
+/** Builds the email. kind: 'invite' (a new person) or 'reset' (a new link for someone already on the list). */
+function inviteEmail_(kind, name, role, link) {
+  const church = String(settings_()['Church Name'] || 'your church').trim();
+  const where = dashboardShort_() || dashboardLink_();
+  const help = helpEmail_();
+  const hi = String(name || '').trim().split(/\s+/)[0];
+  const reset = kind === 'reset';
+  const subject = reset ? 'Your new sign-in link for ' + church + ' Signage' : 'You\'re invited to ' + church + ' Signage';
+  const intro = reset
+    ? 'Here\'s a new link to set your password for ' + church + ' Signage. Older links no longer work.'
+    : 'You\'ve been added to ' + church + ' Signage as ' + (/^[AEIOU]/i.test(role) ? 'an ' : 'a ') + role +
+      '. It runs the TVs around the church: you can put up slides, see what each TV is showing, and post an urgent message to the screens.';
+  const steps = reset
+    ? [['Open your link', 'It works once and expires in ' + INVITE_DAYS + ' days.'],
+       ['Pick a new password', 'At least ' + MIN_PASSWORD + ' characters.'],
+       ['Sign in', 'at ' + where + ' with your email and the new password.']]
+    : [['Open your invite link', 'It works once and expires in ' + INVITE_DAYS + ' days.'],
+       ['Create your account', 'Type your name and pick a password, at least ' + MIN_PASSWORD + ' characters.'],
+       ['Sign in any time', 'at ' + where + ' with your email and that password. Bookmark it, or add it to your phone\'s home screen.']];
+  const guide = !reset && guideBlob_();
+  const red = '#B50606';
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#17181C;max-width:560px">' +
+    '<div style="height:6px;background:' + red + ';border-radius:3px"></div>' +
+    '<h1 style="font-size:24px;margin:24px 0 12px">' + esc_(reset ? 'A new sign-in link' : 'Welcome to ' + church + ' Signage') + '</h1>' +
+    '<p style="margin:0 0 16px">' + (hi ? 'Hi ' + esc_(hi) + ',' : 'Hi,') + '</p>' +
+    '<p style="margin:0 0 20px">' + esc_(intro) + '</p>' +
+    '<p style="margin:0 0 24px"><a href="' + esc_(link) + '" style="display:inline-block;background:' + red + ';color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">' +
+      (reset ? 'Set a new password' : 'Accept your invite') + '</a></p>' +
+    '<ol style="margin:0 0 20px;padding-left:22px">' + steps.map(function (s) {
+      return '<li style="margin:0 0 8px"><b>' + esc_(s[0]) + ':</b> ' + esc_(s[1]) + '</li>';
+    }).join('') + '</ol>' +
+    (reset ? '' : '<p style="margin:0 0 20px">You don\'t need a Google account, and there\'s nothing to install.' +
+      (guide ? ' The attached guide walks through adding slides, overrides and checking the TVs.' : '') + '</p>') +
+    '<p style="margin:0 0 20px;color:#555A63;font-size:14px">If the button doesn\'t work, copy this link into your browser:<br>' +
+      '<a href="' + esc_(link) + '" style="color:' + red + ';word-break:break-all">' + esc_(link) + '</a></p>' +
+    '<p style="margin:0;color:#555A63;font-size:14px">Questions, or a TV acting up? Email <a href="mailto:' + esc_(help) + '" style="color:' + red + '">' + esc_(help) + '</a>.</p>' +
+    '</div>';
+  const text = (hi ? 'Hi ' + hi + ',' : 'Hi,') + '\n\n' + intro + '\n\n' + (reset ? 'Your link: ' : 'Your invite link: ') + link + '\n\n' +
+    steps.map(function (s, i) { return (i + 1) + '. ' + s[0] + ': ' + s[1]; }).join('\n') + '\n\n' +
+    (reset ? '' : 'You don\'t need a Google account, and there\'s nothing to install.\n\n') +
+    'Questions, or a TV acting up? Email ' + help + '.';
+  return { subject: subject, html: html, text: text, attachments: guide ? [guide.setName(church + ' Signage guide.pdf')] : [] };
+}
+/** Sends it. Returns { emailed: true } or { emailed: false, emailError }; never throws (the link still works by hand). */
+function sendInviteEmail_(kind, email, name, role, link) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return { emailed: false, emailError: 'Google\'s daily email limit is used up. Send the link by hand, or try tomorrow.' };
+    const m = inviteEmail_(kind, name, role, link);
+    MailApp.sendEmail({ to: email, subject: m.subject, body: m.text, htmlBody: m.html, attachments: m.attachments,
+                        name: String(settings_()['Church Name'] || 'Church') + ' Signage', replyTo: helpEmail_() });
+    return { emailed: true };
+  } catch (err) {
+    return { emailed: false, emailError: 'The email didn\'t send (' + err.message + '). Send the link by hand.' };
+  }
+}
+
 /** Adds a person (returns their invite link) or changes an existing person's role and access. */
 function saveUser(u, token) {
   return locked_(function () {
@@ -1516,13 +1609,17 @@ function saveUser(u, token) {
       return { link: '' };
     }
     appendRow_(sh, [email, String(u.name || '').trim(), u.role, themes, devices, 'Invited', me.name, "'" + stampNow_(), '']);
-    log_(me, 'Invited', email + ' as ' + u.role);
-    return { link: makeInvite_(email) };
+    const link = makeInvite_(email);
+    const sent = u.sendEmail ? sendInviteEmail_('invite', email, u.name, u.role, link) : { emailed: false };
+    log_(me, 'Invited', email + ' as ' + u.role + (sent.emailed ? ' (emailed)' : ''));
+    return { link: link, emailed: sent.emailed, emailError: sent.emailError || '' };
   });
 }
 
 /** A fresh invite link (also how to reset a forgotten password). Old links stop working. */
-function reinviteUser(email, token) {
+function reinviteUser(email, sendEmail, token) {
+  // An older dashboard page (still open, or a saved copy) calls reinviteUser(email, token).
+  if (token === undefined && typeof sendEmail === 'string') { token = sendEmail; sendEmail = false; }
   return locked_(function () {
     const d = data_(); const me = me_(d, token);
     need_(me, 'users');
@@ -1533,8 +1630,10 @@ function reinviteUser(email, token) {
     Object.keys(all).forEach(function (k) {
       if (k.indexOf('inv:') === 0 && JSON.parse(all[k]).email === email) props_().deleteProperty(k);
     });
-    log_(me, 'New invite link', email);
-    return { link: makeInvite_(email) };
+    const link = makeInvite_(email);
+    const sent = sendEmail ? sendInviteEmail_(u.Status === 'Invited' ? 'invite' : 'reset', email, u.Name, u.Role, link) : { emailed: false };
+    log_(me, 'New invite link', email + (sent.emailed ? ' (emailed)' : ''));
+    return { link: link, emailed: sent.emailed, emailError: sent.emailError || '' };
   });
 }
 

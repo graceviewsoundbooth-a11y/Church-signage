@@ -20,7 +20,7 @@ const code = path.join(as, 'Code.gs'), panelHtml = path.join(as, 'Panel.html');
 const screenJs = extract('Screen'), panelJs = extract('Panel');
 
 const server = ['authtest', 'foldertest', 'pairtest', 'labapitest', 'launchtest', 'grtest', 'devtest', 'themedeltest', 'duptest',
-  'delfoldertest', 'caltest2', 'churchtest', 'logowifitest', 'cachetest', 'limitedtest', 'sheetsetuptest', 'livetest', 'videotest'];
+  'delfoldertest', 'caltest2', 'churchtest', 'logowifitest', 'cachetest', 'limitedtest', 'sheetsetuptest', 'livetest', 'videotest', 'emailtest'];
 const pages = ['themepage', 'nowpage', 'launchpage', 'grpage', 'devpage', 'themedelpage', 'duppage', 'calpage', 'capage',
   'churchpage', 'logopage', 'navpage', 'sitepage'];
 const runs = server.map(s => [s, [code]])
