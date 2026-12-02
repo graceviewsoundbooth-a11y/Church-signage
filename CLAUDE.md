@@ -44,7 +44,7 @@ The shared copy is the private GitHub repo **graceviewsoundbooth-a11y/church-sig
 
 | Screen | Stick | IP | Status |
 |---|---|---|---|
-| Coffee Spot | NVIDIA SHIELD (Android 11, API 30) | 192.168.0.125 | **2.0** since 2026-11-19 (paired; 1.0 paused; its 1.0 IP Address cleared) |
+| Coffee Spot | NVIDIA SHIELD (Android 11, API 30), Wi-Fi MAC 00:04:4b:eb:29:18, Ethernet MAC 00:04:4b:eb:77:38 | 192.168.0.62 (DHCP; was .125 until it went offline 2026-11-30 and was restarted 2026-12-02) | **2.0** since 2026-11-19 (paired; 1.0 paused; its 1.0 IP Address cleared) |
 | Lobby | onn 4K, Google TV (Android 14) | 192.168.0.142 | **2.0** since 2026-11-19 (paired; 1.0 paused; stock launcher disabled; its 1.0 IP Address cleared) |
 | Front Office | Amazon Fire TV (AFTKA, Fire OS, API 28) | 192.168.0.151 | **2.0** since 2026-11-19 (paired; 1.0 paused; its 1.0 IP Address cleared). Found on an Amazon search page 2026-11-23 with its accessibility service off; turned back on by hand. |
 | Green Room | Fire TV Stick 4K (Fire OS 6, API 25), Wi-Fi MAC a0:d2:b1:fd:22:c5 | 192.168.0.144 (DHCP; a SonicWall reservation for .182 was suggested 2026-11-20) | **2.0** since 2026-11-20 (paired; 1.0 paused; its 1.0 IP Address cleared; Wi-Fi set to stay on while asleep) |
