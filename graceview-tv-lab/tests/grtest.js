@@ -56,3 +56,9 @@ ok('saving writes settings, then a Mic Label table, skipping blank mics', writte
 ok('bad address refused', /should look like/.test(throws(()=>ctx.saveGreenRoom({settings:{'Mic Assignment Source':'','ProPresenter Address':'http://x y'},mics:[]},''))));
 ok('bad channel refused', /1 to 64/.test(throws(()=>ctx.saveGreenRoom({settings:{'Mic Assignment Source':''},mics:[{label:'HH 9',channel:'99'}]},''))));
 ok('bad mic source refused', /mic assignment source/.test(throws(()=>ctx.saveGreenRoom({settings:{'Mic Assignment Source':'Guess'},mics:[]},''))));
+// Shure Receiver column (battery bars)
+ctx.saveGreenRoom({settings:{'Mic Assignment Source':''},mics:[{label:'Pastor',channel:'37',notes:'',position:'',shure:' 192.168.32.26 '},{label:'HH 9',channel:'',shure:'192.168.32.40:2'},{label:'HH 10',channel:''}]},'');
+ok('saving writes the Shure Receiver column', written[10][4]==='Shure Receiver' && written[11][4]==="'192.168.32.26" && written[12][4]==="'192.168.32.40:2" && written[13][4]==='' && written.every(r=>r.length===5));
+ok('bad Shure receiver refused', /Shure receiver should look like/.test(throws(()=>ctx.saveGreenRoom({settings:{'Mic Assignment Source':''},mics:[{label:'HH 1',shure:'192.168.32.26:9'}]},''))));
+const rows5=grRows.slice(0,10).concat([['Mic Label','Avantis Input Channel','Notes','Planning Center Position','Shure Receiver'],['Pastor','37','','','192.168.32.26']]);
+ok('the panel reads the Shure Receiver column', ctx.parseGreenRoomRows_(rows5).mics[0].shure==='192.168.32.26' && ctx.parseGreenRoomRows_(grRows).mics[0].shure==='');

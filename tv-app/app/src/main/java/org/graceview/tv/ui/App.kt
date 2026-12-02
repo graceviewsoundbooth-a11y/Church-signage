@@ -64,6 +64,7 @@ fun GraceviewApp(vm: SignageViewModel) {
     val planError by vm.greenRoom.planError.collectAsState()
     val pro by vm.greenRoom.pro.collectAsState()
     val avantis by vm.greenRoom.avantis.collectAsState()
+    val shure by vm.greenRoom.shure.collectAsState()
     // Read so the home screen recomposes when the live checks change.
     val channelLive by vm.channelLive.collectAsState()
     val localLive by vm.localLive.collectAsState()
@@ -103,6 +104,7 @@ fun GraceviewApp(vm: SignageViewModel) {
                         planError = planError,
                         pro = pro,
                         avantis = avantis,
+                        shure = shure,
                         localStream = feed?.takeIf { !it.isYouTube && localLive }?.address,
                         youtubeLive = channelLive,
                     )

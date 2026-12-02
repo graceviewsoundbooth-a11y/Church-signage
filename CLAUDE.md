@@ -88,7 +88,7 @@ Keep this table current when a TV moves. Before moving one, clear its IP Address
 ## Rules
 
 - **1.0 stays untouched:** its repo, its Sheet, its Drive App Update folder, its updater and its TV app. The only exceptions are a TV's IP Address cell when that TV moves, and switching a TV back with `setup-stick.ps1 -Pkg org.graceview.tv -SkipInstall`.
-- **ProPresenter and the Avantis console are read-only.** The app never sends them anything that changes them.
+- **ProPresenter, the Avantis console and the Shure receivers are read-only.** The app never sends them anything that changes them (`AvantisGet` and `ShureGet` can only build "get" requests; their tests prove it).
 - **No paid services.** Flag anything that would cost money before doing it.
 - **Secrets never go in git or in the Sheet:** the signing key, the Planning Center login (kept in the script's private storage, entered on Settings › Green Room), people's passwords. The built-in Drive API key in `Code.gs` (`BUILTIN_VIDEO_KEY`) is deliberately public: it's limited to the Drive API, and it's in every preview page.
 - **Never sign in to the dashboard or type someone's password** on their behalf. Pairing a TV is done by a person on Screens › + Add a screen.

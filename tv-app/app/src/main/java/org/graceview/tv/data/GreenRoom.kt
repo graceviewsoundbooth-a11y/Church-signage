@@ -27,7 +27,8 @@ data class OosRow(
 
 data class BandRow(val name: String, val roles: String)
 
-data class MicRow(val label: String, val name: String, val role: String, val muted: Boolean?)
+/** [battery] is the transmitter's battery bars (0-5) from its Shure receiver, or null when not known. */
+data class MicRow(val label: String, val name: String, val role: String, val muted: Boolean?, val battery: Int? = null)
 
 object GreenRoomLogic {
     /**
@@ -103,9 +104,9 @@ object GreenRoomLogic {
 
     /**
      * One row per Mic Map entry. The name comes from the Mic Assignment Source; the status from the
-     * Avantis (null when not known).
+     * Avantis (null when not known); the battery from the mic's Shure receiver.
      */
-    fun mics(settings: GreenRoomSettings, plan: Plan?, avantis: AvantisState?): List<MicRow> {
+    fun mics(settings: GreenRoomSettings, plan: Plan?, avantis: AvantisState?, shure: ShureState? = null): List<MicRow> {
         val source = settings.micSource.trim().lowercase()
         val people = plan?.people.orEmpty().filter { !it.status.equals("D", ignoreCase = true) }
         val noteLines = plan?.notes.orEmpty()
@@ -146,7 +147,8 @@ object GreenRoomLogic {
                 source.startsWith("avantis") -> name = m.channel?.let { avantis?.names?.get(it) }.orEmpty()
             }
             val muted = if (avantis?.connected == true) m.channel?.let { avantis.mutes[it] } else null
-            MicRow(m.label, name, role, muted)
+            val battery = m.shure.trim().takeIf { it.isNotEmpty() }?.let { shure?.bars?.get(it) }
+            MicRow(m.label, name, role, muted, battery)
         }
     }
 
@@ -176,6 +178,8 @@ class GreenRoomFeed(private val ctx: Context, private val scope: CoroutineScope)
     val pro = MutableStateFlow<ProState?>(null)
     private val _avantis = MutableStateFlow<AvantisState?>(null)
     val avantis: StateFlow<AvantisState?> = _avantis
+    private val _shure = MutableStateFlow<ShureState?>(null)
+    val shure: StateFlow<ShureState?> = _shure
 
     private var jobs: List<Job> = emptyList()
     private var running: GreenRoomSettings? = null
@@ -222,6 +226,14 @@ class GreenRoomFeed(private val ctx: Context, private val scope: CoroutineScope)
                     client.run()
                 }
             },
+            // Battery bars from the Shure receivers named in the Mic Map (read only, every 10 seconds).
+            settings.micMap.map { it.shure }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { cells ->
+                scope.launch {
+                    val client = ShureClient(cells)
+                    launch { client.state.collect { _shure.value = it } }
+                    client.run()
+                }
+            },
         )
     }
 
@@ -229,6 +241,7 @@ class GreenRoomFeed(private val ctx: Context, private val scope: CoroutineScope)
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         running = null
+        _shure.value = null
     }
 
     private suspend fun pcoLoop(settings: GreenRoomSettings) {

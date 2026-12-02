@@ -979,7 +979,7 @@ function grLoad(){var g=S.greenRoom||{settings:{},mics:[]};return {settings:JSON
 function grCapture(){
   if(!grForm||!document.getElementById('gr0'))return;
   document.querySelectorAll('[data-gr]').forEach(function(el){grForm.settings[el.dataset.gr]=el.type==='checkbox'?(el.checked?'TRUE':'FALSE'):el.value;});
-  grForm.mics.forEach(function(m,i){['label','channel','notes','position'].forEach(function(f){var e=document.getElementById('mic'+i+f);if(e)m[f]=e.value;});});
+  grForm.mics.forEach(function(m,i){['label','channel','notes','position','shure'].forEach(function(f){var e=document.getElementById('mic'+i+f);if(e)m[f]=e.value;});});
 }
 function grStatusChip(x,label){
   if(!x)return '<span class="chip">'+label+': not reported</span>';
@@ -1019,13 +1019,14 @@ function vGreenRoom(){
 
   // Mic map
   h+='<section class="panel"><div class="row" style="justify-content:space-between"><h3>Mics</h3><button class="btn sm" data-act="micAdd">+ Add a mic</button></div>'+
-    '<p class="muted small" style="margin:0">Each mic’s label, its Avantis input channel (for LIVE/MUTED), and optionally the Planning Center position that sings or speaks on it.</p>'+
-    '<div class="tbl"><table><thead><tr><th>Label</th><th>Avantis input</th><th>Notes</th><th>Planning Center position</th><th></th></tr></thead><tbody>'+
+    '<p class="muted small" style="margin:0">Each mic’s label, its Avantis input channel (for LIVE/MUTED), optionally the Planning Center position that sings or speaks on it, and its Shure receiver’s IP address (for battery bars; add :2 for channel 2 of a two-channel receiver).</p>'+
+    '<div class="tbl"><table><thead><tr><th>Label</th><th>Avantis input</th><th>Notes</th><th>Planning Center position</th><th>Shure receiver</th><th></th></tr></thead><tbody>'+
     f.mics.map(function(m,i){
       return '<tr><td><input type="text" id="mic'+i+'label" value="'+esc(m.label)+'" style="min-width:80px"></td>'+
         '<td><input type="text" id="mic'+i+'channel" value="'+esc(m.channel)+'" inputmode="numeric" style="width:80px"></td>'+
         '<td><input type="text" id="mic'+i+'notes" value="'+esc(m.notes)+'"></td>'+
         '<td><input type="text" id="mic'+i+'position" value="'+esc(m.position)+'"></td>'+
+        '<td><input type="text" id="mic'+i+'shure" value="'+esc(m.shure||'')+'" placeholder="192.168.32.26" inputmode="decimal" style="min-width:130px"></td>'+
         '<td><button class="btn sm danger" data-act="micRemove" data-i="'+i+'">Remove</button></td></tr>';
     }).join('')+'</tbody></table></div>'+(f.mics.length?'':'<p class="muted">No mics yet.</p>')+
     '<div class="row"><button class="btn pri" data-act="grSave">Save settings and mics</button><button class="btn" data-act="grReset">Undo changes</button></div></section>';
@@ -1314,7 +1315,7 @@ var ACT={
   pcoSave:function(){var id=val('pcoId'),sec=val('pcoSecret');grCapture();call('savePlanningCenter',[id,sec],'Planning Center login saved',function(){pcoEditing=false;});},
   pcoRemoveAsk:function(){grCapture();pcoRemove=true;render();},
   pcoRemoveGo:function(){call('clearPlanningCenter',[],'Planning Center login removed',function(){pcoRemove=false;});},
-  micAdd:function(){grCapture();grForm.mics.push({label:'',channel:'',notes:'',position:''});render();},
+  micAdd:function(){grCapture();grForm.mics.push({label:'',channel:'',notes:'',position:'',shure:''});render();},
   micRemove:function(b){grCapture();grForm.mics.splice(+b.dataset.i,1);render();},
   grReset:function(){grForm=null;render();},
   colorMode:function(){setColorMode(MODE_NEXT[colorMode()]);},

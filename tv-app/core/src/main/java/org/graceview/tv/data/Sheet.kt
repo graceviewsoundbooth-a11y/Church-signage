@@ -63,7 +63,14 @@ data class Device(
  * [position] is a Planning Center team position that uses this mic (e.g. "Pastor" on the Speakers
  * team for HS 1). Numbered vocal positions ("1 First") match HH mics without it.
  */
-data class MicMapRow(val label: String, val channel: Int?, val notes: String, val position: String = "")
+data class MicMapRow(
+    val label: String,
+    val channel: Int?,
+    val notes: String,
+    val position: String = "",
+    /** Shure Receiver column: the receiver's IP ("192.168.32.26", or "…:2" for channel 2), for battery bars. */
+    val shure: String = "",
+)
 
 /** The Green Room tab: settings by label in column A, then a Mic Map table under a "Mic Label" header. */
 data class GreenRoomSettings(
@@ -174,7 +181,7 @@ class SheetRepo(dir: File) {
             "'Themes'!A2:M",
             "'Folders'!A2:D",
             "'Live Feeds'!A2:E",
-            "'Green Room'!A1:D60",
+            "'Green Room'!A1:E60",
         )
         private const val OVERRIDE = 0
         private const val SPECIAL = 1
@@ -191,7 +198,7 @@ class SheetRepo(dir: File) {
             fun v(label: String) = settingRows.firstOrNull { it.c(0).equals(label, ignoreCase = true) }?.c(1).orEmpty()
             val mics = if (header < 0) emptyList() else rows.drop(header + 1)
                 .filter { it.c(0).isNotEmpty() }
-                .map { r -> MicMapRow(r.c(0), r.c(1).toIntOrNull()?.takeIf { it in 1..64 }, r.c(2), r.c(3)) }
+                .map { r -> MicMapRow(r.c(0), r.c(1).toIntOrNull()?.takeIf { it in 1..64 }, r.c(2), r.c(3), r.c(4)) }
             return GreenRoomSettings(
                 serviceTypeId = v("Planning Center Service Type ID"),
                 micSource = v("Mic Assignment Source"),

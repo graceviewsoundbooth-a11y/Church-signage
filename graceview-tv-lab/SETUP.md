@@ -109,6 +109,8 @@ A signage TV left in **another app** (YouTube, Amazon's home screen, a search pa
 
 On **Settings → Green Room**: the **Planning Center login** (personal access token: Application ID and Secret; shown only as "Saved, ID …abcd" and sent only to Green Room TVs, which store it encrypted), the service type, mic assignment source, ProPresenter address and timer, Avantis address and MIDI channel, and the **mic map**. **Connections** shows whether each Green Room TV reaches Planning Center, ProPresenter and the Avantis (reported while its dashboard is open). ProPresenter and the Avantis are read-only and only reachable from the church network. The addresses in the lab are stand-ins.
 
+Each mic in the mic map can also name its **Shure receiver** (its IP address, or `IP:2` for channel 2 of a two-channel receiver). The Green Room dashboard then shows the transmitter's battery as five bars next to the person's name: green, yellow at 2 bars, red at 1. Nothing shows while a transmitter is off. The TV asks each receiver for its battery every 10 seconds over Shure's command port (TCP 2202) and never sends a setting; this works with QLX-D, ULX-D, SLX-D and Axient Digital receivers. A receiver only answers a TV on another subnet if its own gateway setting is right.
+
 ## Church
 
 On **Settings → Church** (Owner and Admin), the church-wide settings, stored on the Sheet's Settings tab. **Settings** also holds **People**, **Home screens**, **Green Room**, **Recent activity** and **Your account** (password); each person sees only the tabs their role allows.

@@ -39,6 +39,7 @@ import org.graceview.tv.data.MicRow
 import org.graceview.tv.data.OosRow
 import org.graceview.tv.data.Plan
 import org.graceview.tv.data.ProState
+import org.graceview.tv.data.ShureState
 import org.graceview.tv.data.Theme
 import java.io.File
 import java.time.Duration
@@ -76,6 +77,8 @@ fun GreenRoomDashboard(
     planError: String?,
     pro: ProState?,
     avantis: AvantisState?,
+    /** Battery bars from the Shure receivers in the Mic Map. */
+    shure: ShureState? = null,
     /** The Active local stream is up: play it in the video panel. */
     localStream: String?,
     youtubeLive: Boolean,
@@ -94,7 +97,7 @@ fun GreenRoomDashboard(
         Row(Modifier.fillMaxSize().padding(u(32)), horizontalArrangement = Arrangement.spacedBy(u(32))) {
             Column(Modifier.width(u(videoW)).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u(32))) {
                 VideoPanel(videoW, logo, theme.displayName, localStream, youtubeLive)
-                MicPanel(GreenRoomLogic.mics(settings, plan, avantis), settings, avantis)
+                MicPanel(GreenRoomLogic.mics(settings, plan, avantis, shure), settings, avantis)
             }
             Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u(32))) {
                 OrderPanel(oosH, plan, planError, pro, now, accent)
@@ -287,10 +290,32 @@ private fun MicCell(m: MicRow, modifier: Modifier) {
                 null -> {}
             }
         }
-        Column {
-            T(m.name.ifBlank { "—" }, 26, weight = FontWeight.SemiBold, color = TEXT, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(10))) {
+                T(m.name.ifBlank { "—" }, 26, weight = FontWeight.SemiBold, color = TEXT, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                m.battery?.let { Battery(it) }
+            }
             if (m.role.isNotBlank()) T(m.role, 22, color = DIM, maxLines = 1)
         }
+    }
+}
+
+private val BATT_OK = Color(0xFF3FB950)
+private val BATT_EMPTY = Color(0xFF3A414C)
+
+/** Five bars like the receiver's display: green, yellow at 2, red at 1 or 0. */
+@Composable
+private fun Battery(bars: Int) {
+    val fill = when {
+        bars <= 1 -> MIC_LIVE
+        bars == 2 -> STAGE
+        else -> BATT_OK
+    }
+    Row(
+        Modifier.border(u(2), if (bars <= 1) MIC_LIVE else DIM, RoundedCornerShape(u(4))).padding(u(3)),
+        horizontalArrangement = Arrangement.spacedBy(u(2)),
+    ) {
+        repeat(5) { i -> Box(Modifier.width(u(6)).height(u(16)).background(if (i < bars) fill else BATT_EMPTY, RoundedCornerShape(u(1)))) }
     }
 }
 

@@ -55,11 +55,11 @@ const SHEET_LAYOUT = [
     rows: [['Church', '', '#333333', '#555555', '', '', '', 'Info', '', '', '', 'https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics', '', '', '#FFFFFF', '#FFFFFF']],
     text: ['Main', 'Accent', 'Main Text', 'Accent Text'] },
   { name: 'Launchers', head: ['Name', 'Tiles', 'Idle Minutes', 'Notes'] },
-  { name: 'Green Room', head: ['Setting', 'Value', '', ''],
-    rows: [['Planning Center Service Type ID', '', '', ''], ['Mic Assignment Source', 'Position name', '', ''], ['Plan Note Category', '', '', ''],
-           ['Hide Declined People', 'TRUE', '', ''], ['ProPresenter Address', '', '', ''], ['ProPresenter Timer Name', '', '', ''],
-           ['Avantis Address', '', '', ''], ['Avantis MIDI Base Channel', '12', '', ''], ['', '', '', ''],
-           ['Mic Label', 'Avantis Input Channel', 'Notes', 'Planning Center Position']] },
+  { name: 'Green Room', head: ['Setting', 'Value', '', '', ''],
+    rows: [['Planning Center Service Type ID', '', '', '', ''], ['Mic Assignment Source', 'Position name', '', '', ''], ['Plan Note Category', '', '', '', ''],
+           ['Hide Declined People', 'TRUE', '', '', ''], ['ProPresenter Address', '', '', '', ''], ['ProPresenter Timer Name', '', '', '', ''],
+           ['Avantis Address', '', '', '', ''], ['Avantis MIDI Base Channel', '12', '', '', ''], ['', '', '', '', ''],
+           ['Mic Label', 'Avantis Input Channel', 'Notes', 'Planning Center Position', 'Shure Receiver']] },
   { name: 'Presets', head: ['Name', 'Devices', 'Mode', 'Theme', 'Message'],
     rows: [['Weather closure', 'ALL SIGNAGE', 'Message', '', 'We\'re closed today because of the weather. Stay safe.'],
            ['Service canceled', 'ALL SIGNAGE', 'Message', '', 'Today\'s service is canceled.']], modes: ['Mode'] },
@@ -107,7 +107,7 @@ function setupSheet_() {
       (t.days || []).forEach(function (h) { sh.getRange(2, col(h), ROWS, 1).setDataValidation(listRule(2, DAY_VALUES.length)); });
       (t.profiles || []).forEach(function (h) { sh.getRange(2, col(h), ROWS, 1).setDataValidation(listRule(3, PROFILES.length)); });
       if (t.rows && t.rows.length) sh.getRange(2, 1, t.rows.length, t.head.length).setValues(t.rows);
-      if (t.name === 'Green Room') sh.getRange(11, 1, 1, 4).setFontWeight('bold');
+      if (t.name === 'Green Room') sh.getRange(11, 1, 1, 5).setFontWeight('bold');
       delete tabMemo_[t.name];
       dirtyTabs_[t.name] = true;
     });
@@ -2305,7 +2305,8 @@ function saveTheme(th, token) {
 
 /* ---------- Green Room ----------
  * The "Green Room" tab matches the production Sheet's tab: settings by label in A/B, then a table
- * that starts with a "Mic Label" header row (Mic Label, Avantis Input Channel, Notes, Planning Center Position).
+ * that starts with a "Mic Label" header row (Mic Label, Avantis Input Channel, Notes, Planning Center Position,
+ * Shure Receiver). Shure Receiver is the mic's receiver IP (or IP:channel), read by TVs for battery bars only.
  * TVs get the rows as-is, so the app's parser reads them unchanged.
  *
  * The Planning Center login (application ID + secret) is NOT in the Sheet. It lives in Script
@@ -2319,7 +2320,7 @@ const MIC_SOURCES = ['Position name', 'Assignment notes', 'Plan note', 'Avantis 
 
 function greenRoomRows_() {
   const v = tabValues_(['Green Room'])['Green Room'];
-  return v ? v.map(function (r) { return r.slice(0, 4).map(String); }) : [];
+  return v ? v.map(function (r) { return r.slice(0, 5).map(String); }) : [];
 }
 
 function isGreenRoom_(dev) { return String(dev.Profile || '').replace(/\s/g, '').toLowerCase() === 'greenroom'; }
@@ -2333,7 +2334,8 @@ function parseGreenRoomRows_(rows) {
     settings[k] = r ? String(r[1] || '') : '';
   });
   const mics = header < 0 ? [] : rows.slice(header + 1).filter(function (r) { return String(r[0]).trim(); }).map(function (r) {
-    return { label: String(r[0]).trim(), channel: String(r[1] || '').trim(), notes: String(r[2] || '').trim(), position: String(r[3] || '').trim() };
+    return { label: String(r[0]).trim(), channel: String(r[1] || '').trim(), notes: String(r[2] || '').trim(), position: String(r[3] || '').trim(),
+             shure: String(r[4] || '').trim() };
   });
   return { settings: settings, mics: mics };
 }
@@ -2388,17 +2390,21 @@ function saveGreenRoom(g, token) {
     const mics = (g.mics || []).filter(function (m) { return String(m.label || '').trim(); });
     mics.forEach(function (m) {
       if (m.channel && !(Number(m.channel) >= 1 && Number(m.channel) <= 64)) throw new Error(m.label + ': Avantis input channels are 1 to 64.');
+      const sr = String(m.shure || '').trim();
+      if (sr && !/^[A-Za-z0-9.-]+(:[1-4])?$/.test(sr)) throw new Error(m.label + ': the Shure receiver should look like 192.168.32.26 (or 192.168.32.26:2 for channel 2).');
     });
-    const rows = [['Setting', 'Value', '', '']].concat(GREEN_ROOM_SETTINGS.map(function (k) {
+    const rows = [['Setting', 'Value', '', '', '']].concat(GREEN_ROOM_SETTINGS.map(function (k) {
       let v = String(s[k] == null ? '' : s[k]).trim();
       if (k === 'Hide Declined People') v = (v === 'FALSE' || v === 'false') ? 'FALSE' : 'TRUE';
       if (k === 'Avantis MIDI Base Channel') v = String(base);
-      return [k, txt_(v), '', ''];
-    })).concat([['', '', '', ''], ['Mic Label', 'Avantis Input Channel', 'Notes', 'Planning Center Position']])
-      .concat(mics.map(function (m) { return [String(m.label).trim(), m.channel ? Number(m.channel) : '', m.notes || '', m.position || '']; }));
+      return [k, txt_(v), '', '', ''];
+    })).concat([['', '', '', '', ''], ['Mic Label', 'Avantis Input Channel', 'Notes', 'Planning Center Position', 'Shure Receiver']])
+      .concat(mics.map(function (m) {
+        return [String(m.label).trim(), m.channel ? Number(m.channel) : '', m.notes || '', m.position || '', txt_(String(m.shure || '').trim())];
+      }));
     const sh = sheet_('Green Room');
     sh.clearContents();
-    sh.getRange(1, 1, rows.length, 4).setValues(rows);
+    sh.getRange(1, 1, rows.length, 5).setValues(rows);
     log_(me, 'Edited Green Room settings', mics.length + ' mics');
     return true;
   });
