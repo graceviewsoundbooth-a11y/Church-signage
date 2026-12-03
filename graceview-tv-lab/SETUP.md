@@ -77,6 +77,8 @@ A stick can have both 1.0 and 2.0 installed; only the one the script set up last
 
 **The native app** (`../tv-app`, app ID `org.graceview.signage.lab`, shown on the TV as "Church Signage"): installs alongside the live Graceview TV app. It asks the dashboard for its setup every 15 seconds and keeps the last good copy, so it keeps running if the internet drops. The schedule, launcher, power and transition logic are the original app's. Build and emulator notes are in `../README.md`.
 
+**The live feed stays live:** the app plays the local stream (vMix → MediaMTX on the church computer) as close to the room as it can, and never replays what it missed. After a hiccup (vMix lagging, a Wi-Fi blip) it doesn't stay behind: if it falls more than 1.5 seconds behind live it plays slightly fast (1.2×) until it's back within about 1 second, and if it falls more than 4 seconds behind it reconnects, which jumps straight to live (the "Connecting" cover shows for a moment). If the picture stops moving for 10 seconds it reconnects too. The same player runs the Live mode, Watch Live and the Green Room's video panel.
+
 ## Schedule and overrides
 
 The same rules as the live system: **Override** beats **Special Dates**, which beat **Weekly**; with nothing scheduled, each TV uses its default. **Override** (the red button at the top, always there) has ready-made presets and can end on its own; while one runs the button turns solid red. **Schedule** shows the week as a grid and flags rows a higher row hides.
