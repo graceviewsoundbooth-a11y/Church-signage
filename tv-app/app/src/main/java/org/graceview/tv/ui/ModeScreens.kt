@@ -236,9 +236,26 @@ fun LivePlayer(address: String, muted: Boolean = false) {
     // Watchdog: when the RTSP source goes away, ExoPlayer often freezes on the last frame without
     // an error (seen with MediaMTX when vMix stopped). If playback hasn't moved for 10 seconds,
     // reconnect from scratch.
+    // Stay live (2026-12-03, Barrett): after a hiccup (vMix lagging, a Wi-Fi blip) ExoPlayer
+    // rebuffers and then carries on from where it paused, so the TV stays behind the room and
+    // each hiccup adds to it. A live stream only arrives in real time, so the video buffered ahead
+    // of the play position is how far behind live the TV is. Above LIVE_CATCH_UP_MS it plays at
+    // LIVE_CATCH_UP_SPEED until it's back under LIVE_NORMAL_MS; beyond LIVE_REJOIN_MS it
+    // reconnects, which skips straight to live.
     DisposableEffect(player) {
         var lastPos = -1L
         var stuckSince = 0L
+        var catchingUp = false
+        fun reconnect(why: String) {
+            android.util.Log.i("Signage", why)
+            started.value = false
+            catchingUp = false
+            player.setPlaybackSpeed(1f)
+            player.stop()
+            loadLive(player, address)
+            player.prepare()
+            player.playWhenReady = true
+        }
         val tick = object : Runnable {
             override fun run() {
                 if (released[0]) return
@@ -246,18 +263,21 @@ fun LivePlayer(address: String, muted: Boolean = false) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (pos != lastPos) { lastPos = pos; stuckSince = now }
                 else if (now - stuckSince >= 10_000) {
-                    android.util.Log.i("Signage", "Live stream stalled for 10 s; reconnecting")
-                    started.value = false
-                    player.stop()
-                    loadLive(player, address)
-                    player.prepare()
-                    player.playWhenReady = true
+                    reconnect("Live stream stalled for 10 s; reconnecting")
                     stuckSince = now
                 }
-                handler.postDelayed(this, 2_000)
+                if (started.value && player.playbackState == Player.STATE_READY) {
+                    val behind = player.totalBufferedDuration
+                    when {
+                        behind > LIVE_REJOIN_MS -> { reconnect("Live stream $behind ms behind; reconnecting to get back to live"); stuckSince = now }
+                        !catchingUp && behind > LIVE_CATCH_UP_MS -> { catchingUp = true; player.setPlaybackSpeed(LIVE_CATCH_UP_SPEED) }
+                        catchingUp && behind < LIVE_NORMAL_MS -> { catchingUp = false; player.setPlaybackSpeed(1f) }
+                    }
+                }
+                handler.postDelayed(this, 1_000)
             }
         }
-        handler.postDelayed(tick, 2_000)
+        handler.postDelayed(tick, 1_000)
         onDispose { released[0] = true; handler.removeCallbacksAndMessages(null); player.release() }
     }
     // Follows the Sheet: checking or unchecking Mute Live takes effect at the next sheet poll.
@@ -299,6 +319,11 @@ private fun loadLive(player: ExoPlayer, address: String) {
  * TVs run closer to the room: 0.75 s to start, 1.5 s after a stall. Measured before this change:
  * 4-5 s behind vMix.
  */
+private const val LIVE_CATCH_UP_MS = 1_500L
+private const val LIVE_NORMAL_MS = 900L
+private const val LIVE_REJOIN_MS = 4_000L
+private const val LIVE_CATCH_UP_SPEED = 1.2f
+
 @OptIn(UnstableApi::class)
 private fun liveLoadControl() = androidx.media3.exoplayer.DefaultLoadControl.Builder()
     .setBufferDurationsMs(1_500, 8_000, 750, 1_500)
