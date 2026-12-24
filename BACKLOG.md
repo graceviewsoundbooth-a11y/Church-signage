@@ -16,6 +16,17 @@ Hiding tiles per room is already done: each room's layout on the Launchers page 
 
 Suggested order when picked up: paging; then clean-up time and nightly sleep; then video tiles.
 
+## Green Room: NOW follows ProPresenter more often (approved 2026-12-24, build after Christmas)
+
+ProPresenter's Planning Center playlist shows ProPresenter's own file names, not the plan's item titles, so NOW falls back to the clock when they differ. On Christmas Eve 2026: "Countdown Slides/Video" vs "Christmas Eve Countdown-1", "O Come All Ye Faithful/Sing to the King" vs "Oh Come, All Ye Faithful-Sing to the King - [ Graceview ]", "Message" vs "Sermon - Christmas Eve 2026". Matching names ("Hark Hallelujah" vs "Hark Hallelujah - [ Graceview ]") already work.
+
+1. **Position first.** `/v1/playlist/active` gives the live item's index, and the linked playlist lists Planning Center's items in the plan's order, headers included (as `header` items). Use the plan item at the same index, but only when the active playlist is this plan's (its name ends with the plan's date, e.g. "December 24, 2026") and its Planning Center items (`is_pco: true`, read once per playlist change from `/v1/playlist/{uuid}`, GET only) number the same as the plan's items. Items ProPresenter added itself (`is_pco: false`, e.g. "Slides GoodBye") don't count.
+2. **Then looser names.** Drop the "- [ arrangement ]" tag and anything in brackets or parentheses, apostrophes and underscores ("You_ve" = "You've"), other punctuation, and a leading "Slides"/"Slide"; treat "Oh" as "O". A match when most words agree. A few built-in pairs: Message = Sermon, Offering = Giving, Goodbye = Dismissal.
+3. **Then the clock,** as now.
+4. Tests in `OrderOfServiceTest` from the Christmas Eve 2026 names above. Install on the Green Room only, not during a service (no Sun 7:30 AM–12:30 PM or Thu 6–9 PM).
+
+Seen the same day: the December 27 ProPresenter playlist was older than its Planning Center plan (no Baby Dedication, Lord's Supper or Recognition of Rob; still "Sermon - Better Together" from November), which also breaks position matching until the playlist is refreshed in ProPresenter. That's why position needs the count check.
+
 ## Other open items
 
 - **Website tiles need a browser app on the TV.** Stock Google TV has none. Add a browser to stick setup, or have the dashboard warn when a TV hasn't reported one.
