@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Credentials
 import org.graceview.tv.Config
 import org.graceview.tv.system.Secrets
+import java.time.Duration
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
@@ -45,9 +46,32 @@ data class Plan(
     val updatedAt: Long,
 )
 
+/** A plan found in Planning Center: its service type, ID, title and sort date (its first time). */
+data class PlanRef(val serviceTypeId: String, val serviceTypeName: String, val id: String, val title: String, val sortDate: ZonedDateTime?)
+
+object PlanPick {
+    /**
+     * Which plan the Green Room shows:
+     * 1. the Green Room's service type's plan today (today's past one first, as before);
+     * 2. otherwise a plan today in any other service type (a special service such as Christmas Eve),
+     *    the one starting nearest to now. [others] is only called when step 1 finds nothing;
+     * 3. otherwise the Green Room's service type's next plan (Sunday's, on a Thursday rehearsal night).
+     */
+    fun choose(today: LocalDate, now: ZonedDateTime, mainPast: PlanRef?, mainNext: PlanRef?, others: () -> List<PlanRef>): PlanRef? {
+        fun PlanRef.isToday() = sortDate?.toLocalDate() == today
+        mainPast?.takeIf { it.isToday() }?.let { return it }
+        mainNext?.takeIf { it.isToday() }?.let { return it }
+        others().filter { it.isToday() }
+            .minByOrNull { Duration.between(now, it.sortDate!!).abs() }
+            ?.let { return it }
+        return mainNext
+    }
+}
+
 /**
  * Planning Center Services API v2, read-only, with a personal access token (HTTP Basic).
- * About 5 requests a minute when polled every 60 seconds; Planning Center allows 100 per 20 seconds.
+ * About 7 requests a minute when polled every 60 seconds, plus 2 per other service type on days the
+ * Green Room's service type has no plan; Planning Center allows 100 per 20 seconds.
  */
 class PlanningCenterClient(private val token: Secrets.PlanningCenterToken, private val serviceTypeId: String) {
     private val base = "https://api.planningcenteronline.com/services/v2"
@@ -68,29 +92,56 @@ class PlanningCenterClient(private val token: Secrets.PlanningCenterToken, priva
     private fun time(s: String): ZonedDateTime? = runCatching { OffsetDateTime.parse(s).atZoneSameInstant(Config.ZONE) }.getOrNull()
 
     private var resolvedId: String? = null
+    private var allTypes: List<JsonObject>? = null
+
+    /** Every service type in the account (id and name), read once per fetch. */
+    private suspend fun serviceTypes(): List<JsonObject> =
+        allTypes ?: data(get("/service_types?per_page=100")).also { allTypes = it }
+
+    private fun JsonObject.id(): String? = this["id"]?.jsonPrimitive?.contentOrNull
 
     /** The sheet may hold the number or the service type's name (e.g. "Worship Service"). */
     private suspend fun serviceTypeId(): String? {
         resolvedId?.let { return it }
         val v = serviceTypeId.trim()
         if (v.all { it.isDigit() }) return v.also { resolvedId = it }
-        val match = data(get("/service_types?per_page=100")).firstOrNull { it.str("name").equals(v, ignoreCase = true) }
-            ?: return null
+        val match = serviceTypes().firstOrNull { it.str("name").equals(v, ignoreCase = true) } ?: return null
         serviceTypeName = match.str("name")
-        return match["id"]?.jsonPrimitive?.contentOrNull?.also { resolvedId = it }
+        return match.id()?.also { resolvedId = it }
     }
 
+    private fun ref(typeId: String, typeName: String, p: JsonObject?): PlanRef? =
+        p?.id()?.let { PlanRef(typeId, typeName, it, p.str("title"), time(p.str("sort_date"))) }
+
+    /** A service type's latest past plan, or its next plan. */
+    private suspend fun planOf(typeId: String, typeName: String, future: Boolean): PlanRef? =
+        ref(typeId, typeName, data(get("/service_types/$typeId/plans?" +
+            (if (future) "filter=future&order=sort_date" else "filter=past&order=-sort_date") + "&per_page=1")).firstOrNull())
+
     suspend fun fetch(now: ZonedDateTime): Plan? {
-        val st = serviceTypeId() ?: throw NoSuchElementException("No service type named \"${serviceTypeId.trim()}\" in Planning Center")
-        if (serviceTypeName == null) serviceTypeName = runCatching { get("/service_types/$st")["data"].str("name") }.getOrNull()
+        val main = serviceTypeId() ?: throw NoSuchElementException("No service type named \"${serviceTypeId.trim()}\" in Planning Center")
+        if (serviceTypeName == null) serviceTypeName = runCatching { get("/service_types/$main")["data"].str("name") }.getOrNull()
+        val mainName = serviceTypeName.orEmpty()
 
         // Today's plan stays on screen after its service starts (it may have moved to "past").
+        // A special service in another service type (Christmas Eve) shows on its day; otherwise the next plan.
         val today = now.toLocalDate()
-        val past = data(get("/service_types/$st/plans?filter=past&order=-sort_date&per_page=1")).firstOrNull()
-        val plan = past?.takeIf { time(it.str("sort_date"))?.toLocalDate() == today }
-            ?: data(get("/service_types/$st/plans?filter=future&order=sort_date&per_page=1")).firstOrNull()
-            ?: return null
-        val pid = plan["id"]?.jsonPrimitive?.contentOrNull ?: return null
+        val mainPast = planOf(main, mainName, future = false)
+        val mainNext = if (mainPast?.sortDate?.toLocalDate() == today) null else planOf(main, mainName, future = true)
+        // Other service types are only asked when the Green Room's own has no plan today (and a failure there is skipped).
+        val mainToday = listOfNotNull(mainPast, mainNext).any { it.sortDate?.toLocalDate() == today }
+        val others = if (mainToday) emptyList() else runCatching {
+            serviceTypes().filter { it.id() != null && it.id() != main }.flatMap { t ->
+                val id = t.id()!!
+                val name = t.str("name")
+                val past = planOf(id, name, future = false)
+                if (past?.sortDate?.toLocalDate() == today) listOf(past) else listOfNotNull(planOf(id, name, future = true))
+            }
+        }.getOrDefault(emptyList())
+        val chosen = PlanPick.choose(today, now, mainPast, mainNext) { others } ?: return null
+        android.util.Log.i("GreenRoom", "Plan: ${chosen.serviceTypeName} / ${chosen.title.ifBlank { "(no title)" }} / ${chosen.sortDate}")
+        val st = chosen.serviceTypeId
+        val pid = chosen.id
 
         val times = data(get("/service_types/$st/plans/$pid/plan_times?per_page=50"))
             .filter { it.str("time_type") == "service" }
@@ -122,9 +173,9 @@ class PlanningCenterClient(private val token: Secrets.PlanningCenterToken, priva
         }.getOrDefault(emptyList())
 
         return Plan(
-            title = plan.str("title").ifBlank { serviceTypeName.orEmpty() }.ifBlank { "Service" },
-            date = time(plan.str("sort_date"))?.toLocalDate(),
-            serviceStart = service ?: time(plan.str("sort_date")),
+            title = chosen.title.ifBlank { chosen.serviceTypeName }.ifBlank { "Service" },
+            date = chosen.sortDate?.toLocalDate(),
+            serviceStart = service ?: chosen.sortDate,
             items = items,
             people = people,
             notes = notes,
