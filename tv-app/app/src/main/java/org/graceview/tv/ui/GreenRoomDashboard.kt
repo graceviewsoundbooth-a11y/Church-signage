@@ -331,7 +331,7 @@ private fun OrderPanel(height: Int, plan: Plan?, error: String?, pro: ProState?,
         }
         val live = pro?.takeIf { !stale(it.updatedAt) }
         val presentation = live?.presentation
-        val rows = GreenRoomLogic.orderOfService(plan, now, listOfNotNull(live?.playlistItem, live?.presentation))
+        val rows = GreenRoomLogic.orderOfService(plan, now, listOfNotNull(live?.playlistItem, live?.presentation), live?.position)
         // Keep NOW in view: start two rows above it.
         val nowIdx = rows.indexOfFirst { it.state == ItemState.Now }
         val first = if (nowIdx > 2) nowIdx - 2 else 0
