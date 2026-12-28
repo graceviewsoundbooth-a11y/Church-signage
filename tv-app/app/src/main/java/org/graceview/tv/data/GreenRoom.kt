@@ -33,11 +33,11 @@ data class MicRow(val label: String, val name: String, val role: String, val mut
 object GreenRoomLogic {
     /**
      * Items in the plan's own order (headers stay with their items). Times run from the service
-     * time minus the "pre" items' length, so pre-service items end at the service time. NOW is the
-     * item whose title matches the active ProPresenter presentation; otherwise the item whose time
-     * window contains now.
+     * time minus the "pre" items' length, so pre-service items end at the service time. NOW follows
+     * ProPresenter: first the live item's place in the plan's linked playlist, then its name (exact,
+     * then contained, then loosely matched); otherwise it's the item whose time window contains now.
      */
-    fun orderOfService(plan: Plan, now: ZonedDateTime, proNames: List<String>): List<OosRow> {
+    fun orderOfService(plan: Plan, now: ZonedDateTime, proNames: List<String>, position: ProPosition? = null): List<OosRow> {
         val start = plan.serviceStart
         val ordered = plan.items
         val starts = arrayOfNulls<ZonedDateTime>(ordered.size)
@@ -56,12 +56,16 @@ object GreenRoomLogic {
             val s = starts[idx] ?: return@firstOrNull false
             i.type != "header" && i.lengthSec > 0 && !now.isBefore(s) && now.isBefore(s.plusSeconds(i.lengthSec.toLong()))
         }
-        // ProPresenter first: the playlist item name, then the presentation name. An exact title
-        // match beats a partial one; if a title appears twice, take the one nearest the clock.
-        val proMatch = proNames.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.firstNotNullOfOrNull { p ->
+        // ProPresenter first. Its place in the plan's own playlist is surest. Then names: the playlist
+        // item name, then the presentation name. An exact title match beats a partial one, and a
+        // partial one beats a loose one; if a title appears twice, take the one nearest the clock.
+        val byPosition = ProMatch.byPosition(ordered, plan.date, position)
+        val proMatch = byPosition ?: proNames.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.firstNotNullOfOrNull { p ->
             val items = ordered.indices.filter { ordered[it].type != "header" && ordered[it].title.isNotBlank() }
             val exact = items.filter { ordered[it].title.trim().lowercase() == p }
-            val hits = exact.ifEmpty { items.filter { titlesMatch(ordered[it].title.trim().lowercase(), p) } }
+            val hits = exact
+                .ifEmpty { items.filter { titlesMatch(ordered[it].title.trim().lowercase(), p) } }
+                .ifEmpty { items.filter { ProMatch.looseMatch(ordered[it].title, p) } }
             hits.minByOrNull { kotlin.math.abs(it - (clockNow ?: 0)) }
         }
         val nowIndex = proMatch ?: clockNow

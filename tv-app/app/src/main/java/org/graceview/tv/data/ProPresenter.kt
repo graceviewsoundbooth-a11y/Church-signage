@@ -22,6 +22,8 @@ data class ProState(
     val slide: Int? = null,
     val slideCount: Int? = null,
     val stageMessage: String = "",
+    /** Where the live item sits in its Planning Center-linked playlist, when that's known. */
+    val position: ProPosition? = null,
     val updatedAt: Long = 0L,
 )
 
@@ -35,6 +37,9 @@ class ProPresenterClient(address: String, private val timerName: String) {
     private var lastPresentationId: String? = null
     private var slideCount: Int? = null
     private var presentationName: String? = null
+    private var playlistUuid: String? = null
+    private var playlistReadAt = 0L
+    private var playlistItems: List<PlaylistEntry> = emptyList()
 
     private suspend fun get(path: String): JsonElement = Net.json.parseToJsonElement(Net.getString(base + path, Net.lan))
 
@@ -43,11 +48,13 @@ class ProPresenterClient(address: String, private val timerName: String) {
         val timer = runCatching { timer() }.getOrNull()
         val index = runCatching { get("/v1/presentation/slide_index").jsonObject["presentation_index"] as? JsonObject }.getOrNull()
         val stage = runCatching { stageMessage() }.getOrNull()
-        // "/v1/playlist/active": { presentation: { playlist: {...}, item: { name, index } } }
-        val playlistItem = runCatching {
-            ((get("/v1/playlist/active") as? JsonObject)?.get("presentation") as? JsonObject)
-                ?.get("item")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+        // "/v1/playlist/active": { presentation: { playlist: { name, uuid, index }, item: { name, uuid, index } } }
+        val active = runCatching {
+            (get("/v1/playlist/active") as? JsonObject)?.get("presentation") as? JsonObject
         }.getOrNull()
+        val item = active?.get("item") as? JsonObject
+        val playlistItem = item?.get("name")?.jsonPrimitive?.contentOrNull
+        val position = runCatching { position(active?.get("playlist") as? JsonObject, item) }.getOrNull()
         if (timer == null && index == null && stage == null && playlistItem == null) throw java.io.IOException("ProPresenter didn't answer")
 
         val presId = index?.get("presentation_id")?.jsonObject
@@ -68,8 +75,27 @@ class ProPresenterClient(address: String, private val timerName: String) {
             slide = slideIndex?.plus(1),
             slideCount = slideCount,
             stageMessage = stage ?: "",
+            position = position,
             updatedAt = System.currentTimeMillis(),
         )
+    }
+
+    /**
+     * The live item's place among the playlist's Planning Center items. The playlist's items are
+     * read (GET only) when the playlist changes, and again once a minute in case it was refreshed
+     * from Planning Center.
+     */
+    private suspend fun position(playlist: JsonObject?, item: JsonObject?): ProPosition? {
+        val name = playlist?.get("name")?.jsonPrimitive?.contentOrNull ?: return null
+        val uuid = playlist["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
+        val now = System.currentTimeMillis()
+        if (uuid != playlistUuid || now - playlistReadAt > PLAYLIST_MS) {
+            playlistItems = playlistEntries(get("/v1/playlist/" + java.net.URLEncoder.encode(uuid, "UTF-8")))
+            playlistUuid = uuid
+            playlistReadAt = now
+        }
+        return positionOf(name, playlistItems,
+            item?.get("uuid")?.jsonPrimitive?.contentOrNull, (item?.get("index") as? JsonPrimitive)?.intOrNull)
     }
 
     /** "/v1/timers/current": [{ id: { name }, time: "00:17:42", state }]. Returns display text and whether it's past zero. */
@@ -92,7 +118,36 @@ class ProPresenterClient(address: String, private val timerName: String) {
         }.trim()
     }
 
+    /** One item of a playlist: its uuid and whether it came from Planning Center. */
+    data class PlaylistEntry(val uuid: String?, val isPco: Boolean)
+
     companion object {
+        private const val PLAYLIST_MS = 60_000L
+
+        /** "/v1/playlist/{id}": { id: {...}, items: [{ id: { uuid, name, index }, type, is_pco }] }. */
+        fun playlistEntries(e: JsonElement): List<PlaylistEntry> {
+            val items = (e as? JsonObject)?.get("items") as? JsonArray ?: return emptyList()
+            return items.map { el ->
+                val o = el as? JsonObject
+                PlaylistEntry(
+                    (o?.get("id") as? JsonObject)?.get("uuid")?.jsonPrimitive?.contentOrNull,
+                    (o?.get("is_pco") as? JsonPrimitive)?.contentOrNull == "true",
+                )
+            }
+        }
+
+        /**
+         * Finds the live item by uuid (or by its index when the uuid isn't listed) and counts the
+         * Planning Center items before it. Items ProPresenter added itself don't count, and when the
+         * live item is one of those its place is null.
+         */
+        fun positionOf(playlistName: String, entries: List<PlaylistEntry>, itemUuid: String?, itemIndex: Int?): ProPosition {
+            val at = entries.indexOfFirst { itemUuid != null && it.uuid == itemUuid }
+                .takeIf { it >= 0 } ?: itemIndex?.takeIf { it in entries.indices }
+            val pcoIndex = at?.takeIf { entries[it].isPco }?.let { i -> entries.take(i).count { it.isPco } }
+            return ProPosition(playlistName, pcoIndex, entries.count { it.isPco })
+        }
+
         /** "00:17:42" -> "17:42", "01:05:00" -> "1:05:00", "-00:01:05" -> ("1:05", over). */
         fun formatTimer(raw: String): Pair<String, Boolean> {
             val over = raw.trim().startsWith("-")

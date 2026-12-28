@@ -16,7 +16,7 @@ Hiding tiles per room is already done: each room's layout on the Launchers page 
 
 Suggested order when picked up: paging; then clean-up time and nightly sleep; then video tiles.
 
-## Green Room: NOW follows ProPresenter more often (approved 2026-12-24, build after Christmas)
+## Green Room: NOW follows ProPresenter more often (approved 2026-12-24; built 2026-12-28, see SETUP.md › Green Room)
 
 ProPresenter's Planning Center playlist shows ProPresenter's own file names, not the plan's item titles, so NOW falls back to the clock when they differ. On Christmas Eve 2026: "Countdown Slides/Video" vs "Christmas Eve Countdown-1", "O Come All Ye Faithful/Sing to the King" vs "Oh Come, All Ye Faithful-Sing to the King - [ Graceview ]", "Message" vs "Sermon - Christmas Eve 2026". Matching names ("Hark Hallelujah" vs "Hark Hallelujah - [ Graceview ]") already work.
 
